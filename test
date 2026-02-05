@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aplikasi Ticketing Konser</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 10px; }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #fff;
+      padding: 16px;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    button {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      background: #2563eb;
+      color: white;
+      font-weight: bold;
+    }
+    button.outline {
+      background: white;
+      color: #2563eb;
+      border: 1px solid #2563eb;
+    }
+    button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    .hidden { display: none; }
+    input {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+    .admin {
+      font-size: 14px;
+      color: #555;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="top">
+  <h1>Aplikasi Ticketing Konser</h1>
+  <button class="outline" onclick="toggleRole()">Mode: <span id="role">User</span></button>
+</div>
+
+<p>Total tiket terjual: <b id="totalSold">0</b> / 1500</p>
+
+<div id="adminSummary" class="admin hidden"></div>
+
+<div id="list" class="grid"></div>
+
+<div id="payment" class="hidden card" style="max-width:400px;margin:auto;">
+  <h2>Pembayaran</h2>
+  <p>Kategori: <b id="payCategory"></b></p>
+  <p>Harga: Rp <span id="payPrice"></span></p>
+
+  <label>Jumlah tiket</label>
+  <input type="number" min="1" id="qty" value="1">
+
+  <label>Metode Pembayaran</label>
+  <button class="outline" onclick="selectPayment('VA')">Virtual Account</button><br><br>
+  <button class="outline" onclick="selectPayment('E-Wallet')">E-Wallet</button><br><br>
+  <button class="outline" onclick="selectPayment('Kartu Kredit')">Kartu Kredit</button><br><br>
+
+  <p><b>Total Bayar: Rp <span id="totalPay"></span></b></p>
+
+  <button onclick="pay()">Bayar Sekarang</button><br><br>
+  <button class="outline" onclick="back()">Batal</button>
+</div>
+
+<div id="success" class="hidden card" style="max-width:400px;margin:auto;text-align:center;">
+  <h2>Pembayaran Berhasil 🎉</h2>
+  <p>Invoice: <b id="invoice"></b></p>
+  <button onclick="back()">Kembali ke Beranda</button>
+</div>
+
+<script>
+  const categories = [
+    { id: "cat1", name: "Kategori 1", price: 400000, stock: 200 },
+    { id: "cat2", name: "Kategori 2", price: 800000, stock: 800 },
+    { id: "fest", name: "Festival", price: 1200000, stock: 500 },
+  ];
+
+  let role = "user";
+  let selected = null;
+  let paymentMethod = null;
+
+  const sold = { cat1: 0, cat2: 0, fest: 0 };
+
+  function render() {
+    const list = document.getElementById("list");
+    list.innerHTML = "";
+
+    let totalSold = sold.cat1 + sold.cat2 + sold.fest;
+    document.getElementById("totalSold").innerText = totalSold;
+
+    let revenue = 0;
+    let unrealized = 0;
+
+    categories.forEach(cat => {
+      revenue += sold[cat.id] * cat.price;
+      unrealized += (cat.stock - sold[cat.id]) * cat.price;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <h3>${cat.name}</h3>
+        <p>Harga: Rp ${cat.price.toLocaleString("id-ID")}</p>
+      `;
+
+      if (role === "admin") {
+        card.innerHTML += `
+          <div class="admin">
+            Terjual: ${sold[cat.id]}<br>
+            Sisa: ${cat.stock - sold[cat.id]}<br>
+            Pendapatan: Rp ${(sold[cat.id]*cat.price).toLocaleString("id-ID")}<br>
+            Potensi: Rp ${((cat.stock-sold[cat.id])*cat.price).toLocaleString("id-ID")}
+          </div>
+        `;
+      } else {
+        const btn = document.createElement("button");
+        btn.innerText = cat.stock - sold[cat.id] === 0 ? "Tiket Habis" : "Pilih Tiket";
+        btn.disabled = cat.stock - sold[cat.id] === 0;
+        btn.onclick = () => choose(cat);
+        card.appendChild(btn);
+      }
+
+      list.appendChild(card);
+    });
+
+    const adminSummary = document.getElementById("adminSummary");
+    if (role === "admin") {
+      adminSummary.classList.remove("hidden");
+      adminSummary.innerHTML = `
+        <b>Total pendapatan:</b> Rp ${revenue.toLocaleString("id-ID")}<br>
+        <b>Potensi pendapatan:</b> Rp ${unrealized.toLocaleString("id-ID")}
+      `;
+    } else {
+      adminSummary.classList.add("hidden");
+    }
+  }
+
+  function toggleRole() {
+    role = role === "user" ? "admin" : "user";
+    document.getElementById("role").innerText = role === "user" ? "User" : "Admin";
+    back();
+  }
+
+  function choose(cat) {
+    selected = cat;
+    document.getElementById("list").classList.add("hidden");
+    document.getElementById("payment").classList.remove("hidden");
+    document.getElementById("payCategory").innerText = cat.name;
+    document.getElementById("payPrice").innerText = cat.price.toLocaleString("id-ID");
+    updateTotal();
+  }
+
+  function selectPayment(m) {
+    paymentMethod = m;
+    alert("Metode dipilih: " + m);
+  }
+
+  function updateTotal() {
+    const qty = document.getElementById("qty").value;
+    document.getElementById("totalPay").innerText =
+      (qty * selected.price).toLocaleString("id-ID");
+  }
+
+  document.getElementById("qty").addEventListener("input", updateTotal);
+
+  function pay() {
+    const qty = Number(document.getElementById("qty").value);
+    if (!paymentMethod) return alert("Pilih metode pembayaran");
+    if (sold[selected.id] + qty > selected.stock) return alert("Stok tidak cukup");
+
+    sold[selected.id] += qty;
+    document.getElementById("payment").classList.add("hidden");
+    document.getElementById("success").classList.remove("hidden");
+    document.getElementById("invoice").innerText = "INV-" + Date.now();
+    render();
+  }
+
+  function back() {
+    document.getElementById("payment").classList.add("hidden");
+    document.getElementById("success").classList.add("hidden");
+    document.getElementById("list").classList.remove("hidden");
+    render();
+  }
+
+  render();
+</script>
+
+</body>
+</html>
